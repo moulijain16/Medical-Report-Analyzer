@@ -1,6 +1,9 @@
 import re
+import spacy
 from reference_ranges import CBC_REFERENCE_RANGES
 
+# Load NLP model
+nlp = spacy.load("en_core_web_sm")
 
 PARAMETER_PATTERNS = {
 
@@ -121,6 +124,31 @@ PARAMETER_PATTERNS = {
 }
 
 
+# NLP synonyms — maps different words to our parameter keys
+NLP_SYNONYMS = {
+    "hemoglobin":     ["hemoglobin", "haemoglobin", "hgb", "hb"],
+    "wbc":            ["wbc", "white blood cell", "leukocyte", "leucocyte", "tlc"],
+    "neutrophils":    ["neutrophil", "neut", "polymorph"],
+    "lymphocytes":    ["lymphocyte", "lymph"],
+    "eosinophils":    ["eosinophil", "eos"],
+    "monocytes":      ["monocyte", "mono"],
+    "basophils":      ["basophil", "baso"],
+    "rbc":            ["rbc", "red blood cell", "erythrocyte"],
+    "mcv":            ["mcv", "mean cell volume", "mean corpuscular volume"],
+    "mch":            ["mch", "mean cell hemoglobin", "mean corpuscular hemoglobin"],
+    "mchc":           ["mchc", "mean cell hemoglobin concentration"],
+    "hct":            ["hct", "hematocrit", "haematocrit", "pcv", "packed cell volume"],
+    "rdw_cv":         ["rdw", "red cell distribution width", "red blood cell distribution"],
+    "platelets":      ["platelet", "plt", "thrombocyte", "platelet count"],
+    "mpv":            ["mpv", "mean platelet volume"],
+    "abs_neutrophils":["absolute neutrophil", "neutrophil absolute"],
+    "abs_lymphocytes":["absolute lymphocyte", "lymphocyte absolute"],
+    "abs_eosinophils":["absolute eosinophil", "eosinophil absolute"],
+    "abs_monocytes":  ["absolute monocyte", "monocyte absolute"],
+    "abs_basophils":  ["absolute basophil", "basophil absolute"],
+}
+
+
 def extract_text_from_pdf(filepath):
     text = ""
 
@@ -163,10 +191,47 @@ def extract_text_from_pdf(filepath):
     return text
 
 
+def extract_with_nlp(text):
+    """Use NLP to extract parameters that regex missed."""
+    results = {}
+    doc = nlp(text.lower())
+
+    # Process line by line
+    lines = text.lower().split("\n")
+
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+
+        # Check each parameter's synonyms
+        for param_key, synonyms in NLP_SYNONYMS.items():
+            if param_key in results:
+                continue
+
+            for synonym in synonyms:
+                if synonym in line:
+                    # Find number in this line
+                    numbers = re.findall(r"([0-9]+\.?[0-9]*)", line)
+                    if numbers:
+                        try:
+                            value = float(numbers[0])
+                            # Ignore very small numbers like 0.0
+                            if value > 0:
+                                results[param_key] = value
+                                break
+                        except ValueError:
+                            continue
+
+    return results
+
+
 def extract_parameters(text):
+    """Extract using regex first then fill missing with NLP."""
     text_lower = text.lower()
     results = {}
 
+    # Step 1 — Regex extraction
     for param_key, patterns in PARAMETER_PATTERNS.items():
         for pattern in patterns:
             match = re.search(pattern, text_lower)
@@ -178,6 +243,12 @@ def extract_parameters(text):
                     break
                 except ValueError:
                     continue
+
+    # Step 2 — NLP extraction for any missed parameters
+    nlp_results = extract_with_nlp(text)
+    for param_key, value in nlp_results.items():
+        if param_key not in results:
+            results[param_key] = value
 
     return results
 
