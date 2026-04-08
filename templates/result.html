@@ -305,7 +305,7 @@
     <!-- Header -->
     <div class="header">
         <div>
-            <h1>CBC Analysis Results
+          <h1>{{ report_title }} Results
                 {% if is_demo %}
                     <span class="demo-badge">DEMO</span>
                 {% endif %}
@@ -364,6 +364,7 @@
                     <th>Normal Range</th>
                     <th>Status</th>
                     <th>What it means</th>
+                    <th>Possible Root Causes</th>
                 </tr>
             </thead>
             <tbody>
@@ -389,6 +390,17 @@
                     </td>
                     <td>
                         <div class="explanation">{{ r.explanation }}</div>
+                        </td>
+                    <td>
+                        {% if r.causes %}
+                        <ul style="margin:0; padding-left:16px; font-size:13px; color:#555;">
+                            {% for cause in r.causes %}
+                            <li>{{ cause }}</li>
+                            {% endfor %}
+                        </ul>
+                        {% else %}
+                        <span style="font-size:13px; color:#27ae60;">No concerns</span>
+                        {% endif %}
                     </td>
                 </tr>
                 {% endfor %}
